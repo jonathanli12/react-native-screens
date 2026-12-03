@@ -48,6 +48,13 @@
   return [configProvider respondsToSelector:@selector(preventsNativeDismiss)] && configProvider.preventsNativeDismiss;
 }
 
+- (BOOL)allowsContentPopGesture
+{
+  id<RNSStackContainerItemConfigProviding> configProvider = _configProvider;
+  return ![configProvider respondsToSelector:@selector(allowsContentPopGesture)] ||
+      configProvider.allowsContentPopGesture;
+}
+
 - (void)notifyNativeDismissPrevented
 {
   id<RNSStackScreenControllerDelegate> delegate = _delegate;

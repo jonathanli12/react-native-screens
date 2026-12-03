@@ -154,6 +154,18 @@ export type StackScreenProps = {
    */
   preventNativeDismiss?: boolean | undefined;
   /**
+   * Whether iOS 26's back swipe can start anywhere over the screen's content
+   * while it is on top.
+   *
+   * @remarks
+   * Turn it off for content that pans horizontally, such as a chart. The
+   * back swipe from the leading edge and the back button still work.
+   *
+   * @defaultValue `true`
+   * @platform ios
+   */
+  contentPopGestureEnabled?: boolean | undefined;
+  /**
    * Transition played when this screen is pushed onto the stack and when it is
    * popped.
    *

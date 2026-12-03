@@ -14,6 +14,7 @@
 
 @interface RNSStackNavigationController ()
 - (BOOL)shouldPreventNativePopToController:(UIViewController *)controller;
+- (BOOL)topScreenRefusesContentPop;
 @end
 
 #if !TARGET_OS_TV
@@ -34,6 +35,14 @@
   if (navigation.viewControllers.count < 2) {
     return NO;
   }
+#if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
+  if (@available(iOS 26.0, *)) {
+    if (gestureRecognizer == navigation.interactiveContentPopGestureRecognizer &&
+        [navigation topScreenRefusesContentPop]) {
+      return NO;
+    }
+  }
+#endif // RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
   UIViewController *destination = navigation.viewControllers[navigation.viewControllers.count - 2];
   if ([navigation shouldPreventNativePopToController:destination]) {
     return NO;
@@ -162,6 +171,29 @@
     }
   }
   return nil;
+}
+
+/**
+ * Whether the screen on top, or on top of a stack nested in it, turned off the content back swipe, so pans over its
+ * content stay with the content.
+ */
+- (BOOL)topScreenRefusesContentPop
+{
+  UIViewController *controller = self.topViewController;
+  while (controller != nil) {
+    if ([controller isKindOfClass:RNSStackScreenController.class] &&
+        !static_cast<RNSStackScreenController *>(controller).allowsContentPopGesture) {
+      return YES;
+    }
+    if (![controller conformsToProtocol:@protocol(RNSContainerItem)]) {
+      return NO;
+    }
+    id<RNSContainer> nested = [(id<RNSContainerItem>)controller resolveNestedContainer];
+    controller = [nested isKindOfClass:UINavigationController.class]
+        ? static_cast<UINavigationController *>(nested).topViewController
+        : nil;
+  }
+  return NO;
 }
 
 /**

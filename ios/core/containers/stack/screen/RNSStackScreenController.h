@@ -23,6 +23,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL preventsNativeDismiss;
 
 /**
+ * Whether iOS 26's content back swipe may start from anywhere on the screen while it is on top. See
+ * `RNSStackContainerItemConfigProviding`.
+ */
+@property (nonatomic, readonly) BOOL allowsContentPopGesture;
+
+/**
  * Tells the delegate that a native pop removing this screen was refused.
  */
 - (void)notifyNativeDismissPrevented;
@@ -79,6 +85,12 @@ NS_ASSUME_NONNULL_BEGIN
  * Whether UIKit may not remove the screen natively (back button, back gesture, back menu) while it is attached.
  */
 @property (nonatomic, readonly) BOOL preventsNativeDismiss;
+
+/**
+ * Whether iOS 26's content back swipe may start over the screen's content. The edge swipe and the back button are
+ * unaffected. Assumed `YES` when not implemented.
+ */
+@property (nonatomic, readonly) BOOL allowsContentPopGesture;
 
 @end
 

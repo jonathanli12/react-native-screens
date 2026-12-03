@@ -40,6 +40,7 @@ namespace react = facebook::react;
   __weak UIScrollView *_Nullable _contentScrollView;
 
   BOOL _preventNativeDismiss;
+  BOOL _contentPopGestureEnabled;
 
   // Flags
   BOOL _hasUpdatedActivityMode;
@@ -104,6 +105,7 @@ namespace react = facebook::react;
   _screenKey = nil;
   _activityMode = RNSStackScreenActivityModeDetached;
   _preventNativeDismiss = NO;
+  _contentPopGestureEnabled = YES;
   _animatesPush = YES;
 }
 
@@ -147,6 +149,11 @@ namespace react = facebook::react;
 - (BOOL)preventsNativeDismiss
 {
   return _activityMode == RNSStackScreenActivityModeAttached && _preventNativeDismiss;
+}
+
+- (BOOL)allowsContentPopGesture
+{
+  return _contentPopGestureEnabled;
 }
 
 #pragma mark - Events
@@ -247,6 +254,7 @@ RNS_IGNORE_SUPER_CALL_END
   }
 
   _preventNativeDismiss = newComponentProps.preventNativeDismiss;
+  _contentPopGestureEnabled = newComponentProps.contentPopGestureEnabled;
 
   if (oldComponentProps.screenKey != newComponentProps.screenKey) {
     RCTAssert(_screenKey == nil, @"[RNScreens] ScreenController cannot change its screenKey");
