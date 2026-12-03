@@ -29,6 +29,38 @@
 
 @implementation RNSStackPopGestureDelegate
 
+// Close to the system back-swipe width, so a content pop refused over the content still starts from the edge.
+static const CGFloat RNSStackEdgePopWidth = 24;
+
+/**
+ * Whether the top screen hides the system back button behind its own Back. UIKit's delegate refuses the back swipe
+ * for such a screen, on both recognizers and in more than one callback, so it is answered here instead.
+ */
+- (BOOL)topScreenReplacedBackButton
+{
+  RNSStackNavigationController *navigation = self.navigationController;
+  UIViewController *top = navigation.topViewController;
+  return navigation.viewControllers.count > 1 && navigation.transitionCoordinator == nil &&
+      [top isKindOfClass:RNSStackScreenController.class] &&
+      static_cast<RNSStackScreenController *>(top).backButtonReplaced;
+}
+
+/**
+ * Whether the pan started within the leading-edge width. On iOS 26 the edge swipe arrives through the content pop
+ * recognizer too, so refusing every content pop would also refuse the edge.
+ */
+- (BOOL)panStartedAtLeadingEdge:(UIGestureRecognizer *)gestureRecognizer
+{
+  UIView *view = gestureRecognizer.view;
+  if (view == nil || ![gestureRecognizer isKindOfClass:UIPanGestureRecognizer.class]) {
+    return NO;
+  }
+  CGFloat startX = [gestureRecognizer locationInView:view].x -
+      [static_cast<UIPanGestureRecognizer *>(gestureRecognizer) translationInView:view].x;
+  BOOL rtl = view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+  return (rtl ? CGRectGetWidth(view.bounds) - startX : startX) <= RNSStackEdgePopWidth;
+}
+
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
 {
   RNSStackNavigationController *navigation = self.navigationController;
@@ -38,7 +70,7 @@
 #if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
   if (@available(iOS 26.0, *)) {
     if (gestureRecognizer == navigation.interactiveContentPopGestureRecognizer &&
-        [navigation topScreenRefusesContentPop]) {
+        [navigation topScreenRefusesContentPop] && ![self panStartedAtLeadingEdge:gestureRecognizer]) {
       return NO;
     }
   }
@@ -47,14 +79,33 @@
   if ([navigation shouldPreventNativePopToController:destination]) {
     return NO;
   }
-  // UIKit refuses the back swipe while the back button is hidden, even when the screen shows its own Back.
-  UIViewController *top = navigation.topViewController;
-  if (navigation.transitionCoordinator == nil && [top isKindOfClass:RNSStackScreenController.class] &&
-      static_cast<RNSStackScreenController *>(top).backButtonReplaced) {
+  if ([self topScreenReplacedBackButton]) {
     return YES;
   }
   if ([self.originalDelegate respondsToSelector:_cmd]) {
     return [self.originalDelegate gestureRecognizerShouldBegin:gestureRecognizer];
+  }
+  return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
+{
+  if ([self topScreenReplacedBackButton]) {
+    return YES;
+  }
+  if ([self.originalDelegate respondsToSelector:_cmd]) {
+    return [self.originalDelegate gestureRecognizer:gestureRecognizer shouldReceiveTouch:touch];
+  }
+  return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveEvent:(UIEvent *)event
+{
+  if ([self topScreenReplacedBackButton]) {
+    return YES;
+  }
+  if ([self.originalDelegate respondsToSelector:_cmd]) {
+    return [self.originalDelegate gestureRecognizer:gestureRecognizer shouldReceiveEvent:event];
   }
   return YES;
 }
