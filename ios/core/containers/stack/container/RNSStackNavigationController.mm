@@ -19,7 +19,50 @@
 @end
 
 // TEMPORARY (INFRA-1698): back-swipe diagnostics for a device run. Remove before merging.
-#define RNS_SWIPE_LOG(format, ...) NSLog(@"[RNS-SWIPE] " format, ##__VA_ARGS__)
+// The latest lines are mirrored into the accessibility label of a 1x1 view on the key window
+// (identifier "rns-swipe-log"), because iOS device logs are not available in the lab.
+static void RNSSwipeLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
+static void RNSSwipeLog(NSString *format, ...)
+{
+  va_list arguments;
+  va_start(arguments, format);
+  NSString *line = [[NSString alloc] initWithFormat:format arguments:arguments];
+  va_end(arguments);
+  NSLog(@"[RNS-SWIPE] %@", line);
+
+  static NSMutableArray<NSString *> *lines;
+  static UIView *mirror;
+  if (lines == nil) {
+    lines = [NSMutableArray new];
+  }
+  [lines addObject:line];
+  while (lines.count > 16) {
+    [lines removeObjectAtIndex:0];
+  }
+  UIWindow *keyWindow = nil;
+  for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+    if ([scene isKindOfClass:UIWindowScene.class] && ((UIWindowScene *)scene).keyWindow != nil) {
+      keyWindow = ((UIWindowScene *)scene).keyWindow;
+      break;
+    }
+  }
+  if (keyWindow == nil) {
+    return;
+  }
+  if (mirror == nil) {
+    mirror = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+    mirror.backgroundColor = UIColor.clearColor;
+    mirror.userInteractionEnabled = NO;
+    mirror.isAccessibilityElement = YES;
+    mirror.accessibilityIdentifier = @"rns-swipe-log";
+  }
+  if (mirror.superview != keyWindow) {
+    [keyWindow addSubview:mirror];
+  }
+  [keyWindow bringSubviewToFront:mirror];
+  mirror.accessibilityLabel = [@"[RNS-SWIPE] " stringByAppendingString:[lines componentsJoinedByString:@" | "]];
+}
+#define RNS_SWIPE_LOG(format, ...) RNSSwipeLog(format, ##__VA_ARGS__)
 
 #if !TARGET_OS_TV
 /**
@@ -137,7 +180,9 @@ static const CGFloat RNSStackEdgePopWidth = 24;
                 original,
                 result,
                 [self topScreenDescription]);
-  [self.navigationController logSwipeRecognizers:@"touch"];
+  if ([self.name isEqualToString:@"edge"]) {
+    [self.navigationController logSwipeRecognizers:@"touch"];
+  }
   return result;
 }
 
@@ -352,12 +397,7 @@ static const CGFloat RNSStackEdgePopWidth = 24;
 - (void)logSwipeRecognizers:(NSString *)reason
 {
   UIViewController *top = self.topViewController;
-  RNS_SWIPE_LOG(@"%@ stack=%lu top=%@ hidesBack=%d left=%lu",
-                reason,
-                (unsigned long)self.viewControllers.count,
-                NSStringFromClass(top.class),
-                top.navigationItem.hidesBackButton,
-                (unsigned long)top.navigationItem.leftBarButtonItems.count);
+  NSMutableArray<NSString *> *recognizers = [NSMutableArray new];
   for (UIGestureRecognizer *recognizer in self.view.gestureRecognizers) {
     NSString *role = recognizer == self.interactivePopGestureRecognizer ? @"edge" : @"other";
 #if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
@@ -367,13 +407,20 @@ static const CGFloat RNSStackEdgePopWidth = 24;
       }
     }
 #endif // RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
-    RNS_SWIPE_LOG(@"  %@ %@ enabled=%d state=%ld delegate=%@",
-                  role,
-                  NSStringFromClass(recognizer.class),
-                  recognizer.enabled,
-                  (long)recognizer.state,
-                  NSStringFromClass([recognizer.delegate class]));
+    [recognizers addObject:[NSString stringWithFormat:@"%@:%@ en=%d st=%ld del=%@",
+                                                      role,
+                                                      NSStringFromClass(recognizer.class),
+                                                      recognizer.enabled,
+                                                      (long)recognizer.state,
+                                                      NSStringFromClass([recognizer.delegate class])]];
   }
+  RNS_SWIPE_LOG(@"%@ stack=%lu top=%@ hidesBack=%d left=%lu recognizers=[%@]",
+                reason,
+                (unsigned long)self.viewControllers.count,
+                NSStringFromClass(top.class),
+                top.navigationItem.hidesBackButton,
+                (unsigned long)top.navigationItem.leftBarButtonItems.count,
+                [recognizers componentsJoinedByString:@"; "]);
 }
 
 - (UIViewController *)popViewControllerAnimated:(BOOL)animated
