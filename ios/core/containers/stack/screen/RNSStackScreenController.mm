@@ -55,6 +55,12 @@
       configProvider.allowsContentPopGesture;
 }
 
+- (BOOL)backButtonReplaced
+{
+  id<RNSStackContainerItemConfigProviding> configProvider = _configProvider;
+  return [configProvider respondsToSelector:@selector(backButtonReplaced)] && configProvider.backButtonReplaced;
+}
+
 - (void)notifyNativeDismissPrevented
 {
   id<RNSStackScreenControllerDelegate> delegate = _delegate;

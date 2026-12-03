@@ -200,6 +200,13 @@ internal class StackScreenViewManager :
         // iOS only.
     }
 
+    override fun setBackButtonReplaced(
+        view: StackScreen,
+        value: Boolean,
+    ) {
+        // iOS only.
+    }
+
     companion object {
         const val REACT_CLASS = "RNSStackScreen"
         private const val TAG = "StackScreenViewManager"

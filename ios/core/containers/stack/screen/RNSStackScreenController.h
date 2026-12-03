@@ -29,6 +29,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL allowsContentPopGesture;
 
 /**
+ * Whether the screen hides the system back button behind its own item that goes back. See
+ * `RNSStackContainerItemConfigProviding`.
+ */
+@property (nonatomic, readonly) BOOL backButtonReplaced;
+
+/**
  * Tells the delegate that a native pop removing this screen was refused.
  */
 - (void)notifyNativeDismissPrevented;
@@ -91,6 +97,12 @@ NS_ASSUME_NONNULL_BEGIN
  * unaffected. Assumed `YES` when not implemented.
  */
 @property (nonatomic, readonly) BOOL allowsContentPopGesture;
+
+/**
+ * Whether the screen replaced the system back button with its own item that goes back. UIKit refuses the back swipe
+ * while the back button is hidden; such a screen keeps it. Assumed `NO` when not implemented.
+ */
+@property (nonatomic, readonly) BOOL backButtonReplaced;
 
 @end
 

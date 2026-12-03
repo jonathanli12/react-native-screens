@@ -104,6 +104,7 @@ export interface NativeProps extends ViewProps {
 
   preventNativeDismiss?: CT.WithDefault<boolean, false>;
   contentPopGestureEnabled?: CT.WithDefault<boolean, true>;
+  backButtonReplaced?: CT.WithDefault<boolean, false>;
   animation?: UnsafeMixed<StackScreenAnimation> | undefined;
   replaceAnimation?: CT.WithDefault<StackScreenReplaceAnimation, 'pop'>;
   animatesPush?: CT.WithDefault<boolean, true>;

@@ -47,6 +47,12 @@
   if ([navigation shouldPreventNativePopToController:destination]) {
     return NO;
   }
+  // UIKit refuses the back swipe while the back button is hidden, even when the screen shows its own Back.
+  UIViewController *top = navigation.topViewController;
+  if (navigation.transitionCoordinator == nil && [top isKindOfClass:RNSStackScreenController.class] &&
+      static_cast<RNSStackScreenController *>(top).backButtonReplaced) {
+    return YES;
+  }
   if ([self.originalDelegate respondsToSelector:_cmd]) {
     return [self.originalDelegate gestureRecognizerShouldBegin:gestureRecognizer];
   }

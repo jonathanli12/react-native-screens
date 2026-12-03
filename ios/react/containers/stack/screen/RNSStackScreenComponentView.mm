@@ -41,6 +41,7 @@ namespace react = facebook::react;
 
   BOOL _preventNativeDismiss;
   BOOL _contentPopGestureEnabled;
+  BOOL _backButtonReplaced;
 
   // Flags
   BOOL _hasUpdatedActivityMode;
@@ -106,6 +107,7 @@ namespace react = facebook::react;
   _activityMode = RNSStackScreenActivityModeDetached;
   _preventNativeDismiss = NO;
   _contentPopGestureEnabled = YES;
+  _backButtonReplaced = NO;
   _animatesPush = YES;
 }
 
@@ -154,6 +156,11 @@ namespace react = facebook::react;
 - (BOOL)allowsContentPopGesture
 {
   return _contentPopGestureEnabled;
+}
+
+- (BOOL)backButtonReplaced
+{
+  return _backButtonReplaced;
 }
 
 #pragma mark - Events
@@ -255,6 +262,7 @@ RNS_IGNORE_SUPER_CALL_END
 
   _preventNativeDismiss = newComponentProps.preventNativeDismiss;
   _contentPopGestureEnabled = newComponentProps.contentPopGestureEnabled;
+  _backButtonReplaced = newComponentProps.backButtonReplaced;
 
   if (oldComponentProps.screenKey != newComponentProps.screenKey) {
     RCTAssert(_screenKey == nil, @"[RNScreens] ScreenController cannot change its screenKey");

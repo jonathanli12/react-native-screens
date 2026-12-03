@@ -25,6 +25,7 @@ function StackScreen({
   // Configuration
   preventNativeDismiss,
   contentPopGestureEnabled,
+  backButtonReplaced,
   animation,
   replaceAnimation,
   animatesPush,
@@ -67,6 +68,7 @@ function StackScreen({
       // Configuration
       preventNativeDismiss={preventNativeDismiss}
       contentPopGestureEnabled={contentPopGestureEnabled}
+      backButtonReplaced={backButtonReplaced}
       animation={animation}
       replaceAnimation={replaceAnimation}
       animatesPush={animatesPush}

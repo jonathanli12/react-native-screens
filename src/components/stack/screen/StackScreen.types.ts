@@ -166,6 +166,19 @@ export type StackScreenProps = {
    */
   contentPopGestureEnabled?: boolean | undefined;
   /**
+   * Whether the screen hides the system back button and shows its own item
+   * that goes back, such as a Back with a menu.
+   *
+   * @remarks
+   * UIKit turns off the back swipe while the back button is hidden; set this
+   * so the swipe keeps working. It does not override
+   * {@link StackScreenProps.preventNativeDismiss | preventNativeDismiss}.
+   *
+   * @defaultValue `false`
+   * @platform ios
+   */
+  backButtonReplaced?: boolean | undefined;
+  /**
    * Transition played when this screen is pushed onto the stack and when it is
    * popped.
    *
