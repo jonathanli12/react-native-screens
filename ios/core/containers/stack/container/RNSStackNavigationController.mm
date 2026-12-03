@@ -15,7 +15,11 @@
 @interface RNSStackNavigationController ()
 - (BOOL)shouldPreventNativePopToController:(UIViewController *)controller;
 - (BOOL)topScreenRefusesContentPop;
+- (void)logSwipeRecognizers:(NSString *)reason;
 @end
+
+// TEMPORARY (INFRA-1698): back-swipe diagnostics for a device run. Remove before merging.
+#define RNS_SWIPE_LOG(format, ...) NSLog(@"[RNS-SWIPE] " format, ##__VA_ARGS__)
 
 #if !TARGET_OS_TV
 /**
@@ -25,9 +29,14 @@
 @interface RNSStackPopGestureDelegate : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) RNSStackNavigationController *navigationController;
 @property (nonatomic, weak) id<UIGestureRecognizerDelegate> originalDelegate;
+@property (nonatomic, copy) NSString *name;
 @end
 
-@implementation RNSStackPopGestureDelegate
+@implementation RNSStackPopGestureDelegate {
+  // Where the latest touch this recognizer received started, in its view.
+  CGPoint _touchStart;
+  BOOL _hasTouchStart;
+}
 
 // Close to the system back-swipe width, so a content pop refused over the content still starts from the edge.
 static const CGFloat RNSStackEdgePopWidth = 24;
@@ -45,23 +54,52 @@ static const CGFloat RNSStackEdgePopWidth = 24;
       static_cast<RNSStackScreenController *>(top).backButtonReplaced;
 }
 
+- (NSString *)topScreenDescription
+{
+  UIViewController *top = self.navigationController.topViewController;
+  if (![top isKindOfClass:RNSStackScreenController.class]) {
+    return NSStringFromClass(top.class);
+  }
+  auto *screen = static_cast<RNSStackScreenController *>(top);
+  return [NSString stringWithFormat:@"%@ replaced=%d contentPop=%d hidesBack=%d left=%lu",
+                                    screen.configProvider.screenKey,
+                                    screen.backButtonReplaced,
+                                    screen.allowsContentPopGesture,
+                                    top.navigationItem.hidesBackButton,
+                                    (unsigned long)top.navigationItem.leftBarButtonItems.count];
+}
+
 /**
- * Whether the pan started within the leading-edge width. On iOS 26 the edge swipe arrives through the content pop
- * recognizer too, so refusing every content pop would also refuse the edge.
+ * The distance from the leading edge at which the touch started. On iOS 26 the edge swipe arrives through the
+ * content pop recognizer too, so refusing every content pop would also refuse the edge.
  */
-- (BOOL)panStartedAtLeadingEdge:(UIGestureRecognizer *)gestureRecognizer
+- (CGFloat)touchStartDistanceFromLeadingEdge:(UIGestureRecognizer *)gestureRecognizer
 {
   UIView *view = gestureRecognizer.view;
-  if (view == nil || ![gestureRecognizer isKindOfClass:UIPanGestureRecognizer.class]) {
-    return NO;
+  if (view == nil || !_hasTouchStart) {
+    return CGFLOAT_MAX;
   }
-  CGFloat startX = [gestureRecognizer locationInView:view].x -
-      [static_cast<UIPanGestureRecognizer *>(gestureRecognizer) translationInView:view].x;
   BOOL rtl = view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-  return (rtl ? CGRectGetWidth(view.bounds) - startX : startX) <= RNSStackEdgePopWidth;
+  return rtl ? CGRectGetWidth(view.bounds) - _touchStart.x : _touchStart.x;
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
+{
+  // -1 when UIKit's delegate was not asked.
+  int original = -1;
+  BOOL result = [self decideShouldBegin:gestureRecognizer original:&original];
+  RNS_SWIPE_LOG(@"shouldBegin %@ class=%@ enabled=%d start=%.1f original=%d result=%d top=[%@]",
+                self.name,
+                NSStringFromClass(gestureRecognizer.class),
+                gestureRecognizer.enabled,
+                [self touchStartDistanceFromLeadingEdge:gestureRecognizer],
+                original,
+                result,
+                [self topScreenDescription]);
+  return result;
+}
+
+- (BOOL)decideShouldBegin:(UIGestureRecognizer *)gestureRecognizer original:(int *)original
 {
   RNSStackNavigationController *navigation = self.navigationController;
   if (navigation.viewControllers.count < 2) {
@@ -70,7 +108,8 @@ static const CGFloat RNSStackEdgePopWidth = 24;
 #if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
   if (@available(iOS 26.0, *)) {
     if (gestureRecognizer == navigation.interactiveContentPopGestureRecognizer &&
-        [navigation topScreenRefusesContentPop] && ![self panStartedAtLeadingEdge:gestureRecognizer]) {
+        [navigation topScreenRefusesContentPop] &&
+        [self touchStartDistanceFromLeadingEdge:gestureRecognizer] > RNSStackEdgePopWidth) {
       return NO;
     }
   }
@@ -79,24 +118,27 @@ static const CGFloat RNSStackEdgePopWidth = 24;
   if ([navigation shouldPreventNativePopToController:destination]) {
     return NO;
   }
-  if ([self topScreenReplacedBackButton]) {
-    return YES;
-  }
-  if ([self.originalDelegate respondsToSelector:_cmd]) {
-    return [self.originalDelegate gestureRecognizerShouldBegin:gestureRecognizer];
-  }
-  return YES;
+  *original = ![self.originalDelegate respondsToSelector:@selector(gestureRecognizerShouldBegin:)] ||
+      [self.originalDelegate gestureRecognizerShouldBegin:gestureRecognizer];
+  return [self topScreenReplacedBackButton] || *original;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
 {
-  if ([self topScreenReplacedBackButton]) {
-    return YES;
-  }
-  if ([self.originalDelegate respondsToSelector:_cmd]) {
-    return [self.originalDelegate gestureRecognizer:gestureRecognizer shouldReceiveTouch:touch];
-  }
-  return YES;
+  _touchStart = [touch locationInView:gestureRecognizer.view];
+  _hasTouchStart = YES;
+  BOOL original = ![self.originalDelegate respondsToSelector:_cmd] ||
+      [self.originalDelegate gestureRecognizer:gestureRecognizer shouldReceiveTouch:touch];
+  BOOL result = [self topScreenReplacedBackButton] || original;
+  RNS_SWIPE_LOG(@"shouldReceiveTouch %@ x=%.1f width=%.1f original=%d result=%d top=[%@]",
+                self.name,
+                _touchStart.x,
+                CGRectGetWidth(gestureRecognizer.view.bounds),
+                original,
+                result,
+                [self topScreenDescription]);
+  [self.navigationController logSwipeRecognizers:@"touch"];
+  return result;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveEvent:(UIEvent *)event
@@ -160,6 +202,7 @@ static const CGFloat RNSStackEdgePopWidth = 24;
 #if !TARGET_OS_TV
   _edgePopGestureDelegate = [RNSStackPopGestureDelegate new];
   _edgePopGestureDelegate.navigationController = self;
+  _edgePopGestureDelegate.name = @"edge";
   _edgePopGestureDelegate.originalDelegate = self.interactivePopGestureRecognizer.delegate;
   self.interactivePopGestureRecognizer.delegate = _edgePopGestureDelegate;
   [self.interactivePopGestureRecognizer addTarget:self action:@selector(popGestureRecognizerDidChangeState:)];
@@ -167,6 +210,7 @@ static const CGFloat RNSStackEdgePopWidth = 24;
   if (@available(iOS 26.0, *)) {
     _contentPopGestureDelegate = [RNSStackPopGestureDelegate new];
     _contentPopGestureDelegate.navigationController = self;
+    _contentPopGestureDelegate.name = @"content";
     _contentPopGestureDelegate.originalDelegate = self.interactiveContentPopGestureRecognizer.delegate;
     self.interactiveContentPopGestureRecognizer.delegate = _contentPopGestureDelegate;
     [self.interactiveContentPopGestureRecognizer addTarget:self
@@ -201,6 +245,11 @@ static const CGFloat RNSStackEdgePopWidth = 24;
 #if !TARGET_OS_TV
 - (void)popGestureRecognizerDidChangeState:(UIGestureRecognizer *)gestureRecognizer
 {
+  if (gestureRecognizer.state != UIGestureRecognizerStateChanged) {
+    RNS_SWIPE_LOG(@"state %@ %ld",
+                  gestureRecognizer == self.interactivePopGestureRecognizer ? @"edge" : @"content",
+                  (long)gestureRecognizer.state);
+  }
   if (gestureRecognizer.state == UIGestureRecognizerStateBegan) {
     [_popGestureObserver stackNavigationController:self popGestureDidBegin:gestureRecognizer];
   }
@@ -294,6 +343,37 @@ static const CGFloat RNSStackEdgePopWidth = 24;
 {
   [self prepareToolbarForController:viewController];
   [super pushViewController:viewController animated:animated];
+  __weak RNSStackNavigationController *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    [weakSelf logSwipeRecognizers:@"pushed"];
+  });
+}
+
+- (void)logSwipeRecognizers:(NSString *)reason
+{
+  UIViewController *top = self.topViewController;
+  RNS_SWIPE_LOG(@"%@ stack=%lu top=%@ hidesBack=%d left=%lu",
+                reason,
+                (unsigned long)self.viewControllers.count,
+                NSStringFromClass(top.class),
+                top.navigationItem.hidesBackButton,
+                (unsigned long)top.navigationItem.leftBarButtonItems.count);
+  for (UIGestureRecognizer *recognizer in self.view.gestureRecognizers) {
+    NSString *role = recognizer == self.interactivePopGestureRecognizer ? @"edge" : @"other";
+#if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
+    if (@available(iOS 26.0, *)) {
+      if (recognizer == self.interactiveContentPopGestureRecognizer) {
+        role = @"content";
+      }
+    }
+#endif // RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
+    RNS_SWIPE_LOG(@"  %@ %@ enabled=%d state=%ld delegate=%@",
+                  role,
+                  NSStringFromClass(recognizer.class),
+                  recognizer.enabled,
+                  (long)recognizer.state,
+                  NSStringFromClass([recognizer.delegate class]));
+  }
 }
 
 - (UIViewController *)popViewControllerAnimated:(BOOL)animated
